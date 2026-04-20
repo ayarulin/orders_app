@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_04_19_230813) do
+ActiveRecord::Schema[8.1].define(version: 2026_04_20_140746) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -32,7 +32,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_19_230813) do
 
   create_table "journal_entries", force: :cascade do |t|
     t.bigint "account_id", null: false
-    t.bigint "amount_cents"
+    t.bigint "amount_cents", null: false
     t.datetime "created_at", null: false
     t.bigint "journal_id", null: false
     t.datetime "updated_at", null: false
@@ -77,10 +77,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_19_230813) do
     t.index ["deleted_at"], name: "index_users_on_deleted_at", where: "(deleted_at IS NULL)"
   end
 
-  add_foreign_key "accounts", "users"
-  add_foreign_key "journal_entries", "accounts"
-  add_foreign_key "journal_entries", "journals"
-  add_foreign_key "journals", "journals", column: "original_journal_id"
-  add_foreign_key "journals", "orders"
-  add_foreign_key "orders", "users"
+  add_foreign_key "accounts", "users", on_delete: :restrict
+  add_foreign_key "journal_entries", "accounts", on_delete: :restrict
+  add_foreign_key "journal_entries", "journals", on_delete: :restrict
+  add_foreign_key "journals", "journals", column: "original_journal_id", on_delete: :restrict
+  add_foreign_key "journals", "orders", on_delete: :restrict
+  add_foreign_key "orders", "users", on_delete: :restrict
 end

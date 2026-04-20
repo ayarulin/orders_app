@@ -1,7 +1,7 @@
 class CreateAccounts < ActiveRecord::Migration[8.1]
   def change
     create_table :accounts do |t|
-      t.references :user, null: true, foreign_key: true
+      t.references :user, null: true, foreign_key: { on_delete: :restrict }
       t.string :kind, null: false
       t.bigint :balance_cents, null: false, default: 0
 

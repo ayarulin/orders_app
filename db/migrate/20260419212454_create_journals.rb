@@ -1,8 +1,8 @@
 class CreateJournals < ActiveRecord::Migration[8.1]
   def change
     create_table :journals do |t|
-      t.references :order, null: true, foreign_key: true
-      t.references :original_journal, null: true, foreign_key: {to_table: :journals}
+      t.references :order, null: true, foreign_key: { on_delete: :restrict }
+      t.references :original_journal, null: true, foreign_key: { to_table: :journals, on_delete: :restrict }
       t.string :kind, null: false
 
       t.timestamps
