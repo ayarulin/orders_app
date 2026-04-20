@@ -11,7 +11,6 @@ class Account < ApplicationRecord
   validates :balance_cents, numericality: {greater_than_or_equal_to: 0}, if: :user?
   validates :balance_cents, numericality: {less_than_or_equal_to: 0}, if: :external?
 
-
   def self.platform
     find_by!(kind: :platform)
   end
