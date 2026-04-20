@@ -1,14 +1,16 @@
 Rails.application.routes.draw do
-  resources :orders
-  resources :users
+  resources :orders, only: [] do
+    post :complete, on: :member
+    post :cancel, on: :member
+  end
+  resources :users, only: [ :new, :create ] do
+    post :top_up, on: :member
+    post :place_order, on: :member
+  end
 
-  get "up" => "rails/health#show", as: :rails_health_check
+  resources :journal_entries, only: [ :index ]
 
-  # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
-  # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
-  # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
+  get "up" => "rails/health#show", :as => :rails_health_check
 
-  # Defines the root path route ("/")
-  # root "posts#index"
   root "dashboards#show"
 end

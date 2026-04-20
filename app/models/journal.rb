@@ -71,11 +71,11 @@ class Journal < ApplicationRecord
         new_balance = account.balance_cents + delta
 
         if account.user? && new_balance < 0
-          raise InsufficientFunds, "account_id=#{account_id} would go negative"
+          raise InsufficientFunds, "Insufficient funds"
         end
 
         if account.external? && new_balance > 0
-          raise InvalidLines, "external account_id=#{account_id} would go positive"
+          raise InvalidLines, "External account balance cannot be positive"
         end
       end
 

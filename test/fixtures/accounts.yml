@@ -3,6 +3,11 @@ charlie_user:
   kind: user
   balance_cents: 2000
 
+dana_user:
+  user: dana
+  kind: user
+  balance_cents: 0
+
 platform:
   kind: platform
   balance_cents: 0

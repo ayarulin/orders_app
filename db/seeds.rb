@@ -7,16 +7,14 @@ Account.find_or_create_by!(kind: :external) do |account|
 end
 
 [
+  "Adil Yarulin",
   "Carlos Miller",
-  "Marilyn Martin",
-  "Mary Scott",
-  "Aaron Gonzales",
-  "Elizabeth Brown",
-  "Robert Miller",
-  "Danny Newton",
   "Jacqueline Anderson",
-  "George Brown",
   "Lester Hunt"
 ].each do |name|
-  User.find_or_create_by!(name: name)
+  user = User.find_or_create_by!(name: name)
+
+  Order.find_or_create_by!(user: user) do |order|
+    order.total_amount_cents = 10_00
+  end
 end

@@ -1,59 +1,44 @@
 class UsersController < ApplicationController
-  before_action :set_user, only: %i[show edit update destroy]
+  before_action :set_user, only: [:top_up, :place_order]
 
-  def index
-    @users = User.active
-  end
-
-  def show
-  end
+  TOP_UP_AMOUNT_CENTS = 10_00
+  ORDER_AMOUNT_CENTS = 10_00
 
   def new
     @user = User.new
   end
 
-  def edit
-  end
-
   def create
     @user = User.new(user_params)
 
-    respond_to do |format|
-      if @user.save
-        format.html { redirect_to @user, notice: "User was successfully created." }
-        format.json { render :show, status: :created, location: @user }
-      else
-        format.html { render :new, status: :unprocessable_entity }
-        format.json { render json: @user.errors, status: :unprocessable_entity }
-      end
+    if @user.save
+      redirect_to root_path, notice: "User was successfully created."
+    else
+      render :new, status: :unprocessable_entity
     end
   end
 
-  def update
-    respond_to do |format|
-      if @user.update(user_params)
-        format.html { redirect_to @user, notice: "User was successfully updated.", status: :see_other }
-        format.json { render :show, status: :ok, location: @user }
-      else
-        format.html { render :edit, status: :unprocessable_entity }
-        format.json { render json: @user.errors, status: :unprocessable_entity }
-      end
-    end
+  def top_up
+    @user.account.top_up(amount_cents: TOP_UP_AMOUNT_CENTS)
+
+    redirect_to root_path, notice: "Topped up #{@user.name} by #{helpers.money_from_cents(TOP_UP_AMOUNT_CENTS)}."
+  rescue Account::InvalidTopUp, Journal::InvalidLines => e
+    redirect_to root_path, alert: e.message
   end
 
-  def destroy
-    @user.archive
-
-    respond_to do |format|
-      format.html { redirect_to users_path, notice: "User was successfully archived.", status: :see_other }
-      format.json { head :no_content }
-    end
+  def place_order
+    order = Order.create!(user: @user, total_amount_cents: ORDER_AMOUNT_CENTS)
+    redirect_to root_path, notice: "Order ##{order.id} placed for #{@user.name}."
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to root_path, alert: e.record.errors.full_messages.to_sentence
   end
 
   private
 
   def set_user
     @user = User.active.find(params.expect(:id))
+  rescue ActiveRecord::RecordNotFound
+    redirect_to root_path, alert: "User not found"
   end
 
   def user_params

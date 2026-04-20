@@ -8,14 +8,6 @@ class User < ApplicationRecord
 
   scope :active, -> { where(deleted_at: nil) }
 
-  def archive
-    update!(deleted_at: Time.current)
-  end
-
-  def archived?
-    deleted_at.present?
-  end
-
   private
 
   def create_account_for_user
