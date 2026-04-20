@@ -1,6 +1,8 @@
 class User < ApplicationRecord
   validates :name, presence: true
 
+  has_many :orders
+
   scope :active, -> { where(deleted_at: nil) }
 
   def archive!
