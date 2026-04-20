@@ -1,0 +1,21 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+charge_user_debit:
+  journal: charge_one
+  account: charlie_user
+  amount_cents: -1000
+
+charge_platform_credit:
+  journal: charge_one
+  account: platform
+  amount_cents: 1000
+
+reversal_user_credit:
+  journal: reversal_one
+  account: charlie_user
+  amount_cents: 1000
+
+reversal_platform_debit:
+  journal: reversal_one
+  account: platform
+  amount_cents: -1000

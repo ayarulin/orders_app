@@ -1,0 +1,4 @@
+order_one:
+  user: charlie
+  state: pending
+  total_amount_cents: 1000

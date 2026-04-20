@@ -1,0 +1,12 @@
+charlie_user:
+  user: charlie
+  kind: user
+  balance_cents: 2000
+
+platform:
+  kind: platform
+  balance_cents: 0
+
+external:
+  kind: external
+  balance_cents: -2000
