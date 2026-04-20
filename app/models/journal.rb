@@ -10,18 +10,18 @@ class Journal < ApplicationRecord
   enum :kind, %w[top_up charge reversal].index_by(&:itself), validate: true
 
   with_options if: :top_up? do
-    validates :order_id, absence: {message: "must be absent for top up"}
-    validates :original_journal_id, absence: {message: "must be absent for top up"}
+    validates :order_id, absence: { message: "must be absent for top up" }
+    validates :original_journal_id, absence: { message: "must be absent for top up" }
   end
 
   with_options if: :charge? do
-    validates :order_id, presence: {message: "must be present for charge"}
-    validates :original_journal_id, absence: {message: "must be absent for charge"}
+    validates :order_id, presence: { message: "must be present for charge" }
+    validates :original_journal_id, absence: { message: "must be absent for charge" }
   end
 
   with_options if: :reversal? do
-    validates :order_id, presence: {message: "must be present for reversal"}
-    validates :original_journal_id, presence: {message: "must be present for reversal"}
+    validates :order_id, presence: { message: "must be present for reversal" }
+    validates :original_journal_id, presence: { message: "must be present for reversal" }
 
     validate :original_journal_must_be_charge_for_reversal
     validate :original_journal_order_must_match_for_reversal
@@ -41,7 +41,7 @@ class Journal < ApplicationRecord
       raise InvalidLines, "line account_id must be an integer" unless account_id.is_a?(Integer)
       raise InvalidLines, "line amount_cents must be an integer" unless amount_cents.is_a?(Integer)
 
-      {account_id: account_id, amount_cents: amount_cents}
+      { account_id: account_id, amount_cents: amount_cents }
     end
 
     total_amount = normalized_lines.sum { |l| l[:amount_cents] }

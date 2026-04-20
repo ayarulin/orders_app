@@ -14,7 +14,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
 
   test "should create user" do
     assert_difference("User.count") do
-      post users_url, params: {user: {name: @user.name}}
+      post users_url, params: { user: { name: @user.name } }
     end
 
     assert_redirected_to root_url

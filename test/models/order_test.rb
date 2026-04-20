@@ -75,7 +75,7 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal "cancelled", @order.reload.state
   end
 
-  test "complete raises AlreadyCharged when a charge already exists" do
+  test "complete reconciles pending order when a charge already exists" do
     Journal.post(
       kind: :charge,
       order: @order,
@@ -88,17 +88,93 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal 1000, @user_account.reload.balance_cents
     assert_equal 1000, @platform_account.reload.balance_cents
 
+    result = nil
+
     assert_no_difference "Journal.where(kind: 'charge').count" do
       assert_no_difference "Journal::Entry.count" do
-        assert_raises(Order::AlreadyCharged) do
-          @order.complete
-        end
+        result = @order.complete
+      end
+    end
+
+    assert_equal :reconciled, result
+    assert_equal "completed", @order.reload.state
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+  end
+
+  test "complete raises reconciliation required when pending order charge was already reversed" do
+    charge = Journal.post(
+      kind: :charge,
+      order: @order,
+      lines: [
+        { account_id: @user_account.id, amount_cents: -@order.total_amount_cents },
+        { account_id: @platform_account.id, amount_cents: @order.total_amount_cents }
+      ]
+    )
+    Journal.post(
+      kind: :reversal,
+      order: @order,
+      original_journal: charge,
+      lines: charge.entries.map { |e| { account_id: e.account_id, amount_cents: -e.amount_cents } }
+    )
+
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
+
+    assert_no_difference "Journal.count" do
+      assert_raises(Order::ReconciliationRequired) do
+        @order.complete
       end
     end
 
     assert_equal "pending", @order.reload.state
-    assert_equal 1000, @user_account.reload.balance_cents
-    assert_equal 1000, @platform_account.reload.balance_cents
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
+  end
+
+  test "complete raises reconciliation required when pending order has existing charge with wrong amount" do
+    Journal.post(
+      kind: :charge,
+      order: @order,
+      lines: [
+        { account_id: @user_account.id, amount_cents: -900 },
+        { account_id: @platform_account.id, amount_cents: 900 }
+      ]
+    )
+
+    assert_equal 1100, @user_account.reload.balance_cents
+    assert_equal 900, @platform_account.reload.balance_cents
+
+    assert_no_difference "Journal.where(kind: 'charge').count" do
+      assert_raises(Order::ReconciliationRequired) do
+        @order.complete
+      end
+    end
+
+    assert_equal "pending", @order.reload.state
+  end
+
+  test "complete raises reconciliation required when pending order has existing charge with unexpected accounts" do
+    other_user = User.create!(name: "Other User")
+    other_account = other_user.account
+    other_account.update!(balance_cents: 0)
+
+    Journal.post(
+      kind: :charge,
+      order: @order,
+      lines: [
+        { account_id: @user_account.id, amount_cents: -@order.total_amount_cents },
+        { account_id: other_account.id, amount_cents: @order.total_amount_cents }
+      ]
+    )
+
+    assert_no_difference "Journal.where(kind: 'charge').count" do
+      assert_raises(Order::ReconciliationRequired) do
+        @order.complete
+      end
+    end
+
+    assert_equal "pending", @order.reload.state
   end
 
   test "cancel from pending moves state to cancelled without posting" do
@@ -113,12 +189,12 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal 0, @platform_account.reload.balance_cents
   end
 
-  test "cancel rejects invalid transitions" do
+  test "cancel from cancelled is idempotent" do
     @order.update!(state: :cancelled)
 
     assert_no_difference "Journal.count" do
-      assert_raises(Order::InvalidTransition) do
-        @order.cancel
+      assert_no_difference "Journal::Entry.count" do
+        assert_equal :already_cancelled, @order.cancel
       end
     end
 
@@ -137,7 +213,7 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal "completed", completed_order.reload.state
   end
 
-  test "cancel does not move state when reversal already exists" do
+  test "cancel on completed order is idempotent when reversal already exists" do
     @order.complete
     assert_equal "completed", @order.reload.state
 
@@ -153,12 +229,94 @@ class OrderTest < ActiveSupport::TestCase
     assert_equal 0, @platform_account.reload.balance_cents
 
     assert_no_difference "Journal.where(kind: 'reversal').count" do
-      assert_raises(StandardError) do
+      assert_equal :cancelled, @order.cancel
+    end
+
+    assert_equal "cancelled", @order.reload.state
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
+  end
+
+  test "cancel on completed order raises reconciliation required when existing reversal is invalid" do
+    @order.complete
+    charge = Journal.find_by!(order_id: @order.id, kind: :charge)
+
+    invalid_reversal = Journal.create!(
+      kind: :reversal,
+      order: @order,
+      original_journal: charge
+    )
+    Journal::Entry.create!(journal: invalid_reversal, account: @user_account, amount_cents: 900)
+    Journal::Entry.create!(journal: invalid_reversal, account: @platform_account, amount_cents: -900)
+
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+
+    assert_no_difference "Journal.where(kind: 'reversal').count" do
+      assert_raises(Order::ReconciliationRequired) do
         @order.cancel
       end
     end
 
     assert_equal "completed", @order.reload.state
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+  end
+
+  test "complete on completed order is idempotent" do
+    assert_equal :completed, @order.complete
+
+    assert_no_difference "Journal.where(kind: 'charge').count" do
+      assert_no_difference "Journal::Entry.count" do
+        assert_equal :already_completed, @order.complete
+      end
+    end
+
+    assert_equal "completed", @order.reload.state
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+  end
+
+  test "complete on completed order without charge raises reconciliation required" do
+    completed_order = Order.create!(user: @user, state: :completed, total_amount_cents: 1000)
+
+    assert_no_difference "Journal.count" do
+      assert_raises(Order::ReconciliationRequired) do
+        completed_order.complete
+      end
+    end
+
+    assert_equal "completed", completed_order.reload.state
+  end
+
+  test "complete on completed order with invalid charge raises reconciliation required" do
+    completed_order = Order.create!(user: @user, state: :completed, total_amount_cents: 1000)
+    Journal.post(
+      kind: :charge,
+      order: completed_order,
+      lines: [
+        { account_id: @user_account.id, amount_cents: -900 },
+        { account_id: @platform_account.id, amount_cents: 900 }
+      ]
+    )
+
+    assert_raises(Order::ReconciliationRequired) do
+      completed_order.complete
+    end
+
+    assert_equal "completed", completed_order.reload.state
+  end
+
+  test "cancel on cancelled order is idempotent" do
+    assert_equal :cancelled, @order.cancel
+
+    assert_no_difference "Journal.count" do
+      assert_no_difference "Journal::Entry.count" do
+        assert_equal :already_cancelled, @order.cancel
+      end
+    end
+
+    assert_equal "cancelled", @order.reload.state
     assert_equal 2000, @user_account.reload.balance_cents
     assert_equal 0, @platform_account.reload.balance_cents
   end

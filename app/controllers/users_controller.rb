@@ -1,5 +1,5 @@
 class UsersController < ApplicationController
-  before_action :set_user, only: [:top_up, :place_order]
+  before_action :set_user, only: [ :top_up, :place_order ]
 
   TOP_UP_AMOUNT_CENTS = 10_00
   ORDER_AMOUNT_CENTS = 10_00
@@ -42,6 +42,6 @@ class UsersController < ApplicationController
   end
 
   def user_params
-    params.expect(user: [:name])
+    params.expect(user: [ :name ])
   end
 end

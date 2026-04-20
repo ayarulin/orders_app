@@ -5,16 +5,28 @@ class OrdersController < ApplicationController
     Order::InsufficientFunds,
     Order::AlreadyCharged,
     Order::ChargeNotFound,
+    Order::ReconciliationRequired,
     with: :handle_order_error
 
   def complete
-    @order.complete
-    redirect_to root_path, notice: "Order ##{@order.id} completed."
+    outcome = @order.complete
+    notice = case outcome
+    when :already_completed
+      "Order ##{@order.id} already completed."
+    when :reconciled
+      "Order ##{@order.id} completed (existing charge reconciled)."
+    else
+      "Order ##{@order.id} completed."
+    end
+
+    redirect_to root_path, notice: notice
   end
 
   def cancel
-    @order.cancel
-    redirect_to root_path, notice: "Order ##{@order.id} cancelled."
+    outcome = @order.cancel
+    notice = (outcome == :already_cancelled) ? "Order ##{@order.id} already cancelled." : "Order ##{@order.id} cancelled."
+
+    redirect_to root_path, notice: notice
   end
 
   private
