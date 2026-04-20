@@ -1,8 +1,2 @@
-charge_one:
-  kind: charge
-  order: order_one
-
-reversal_one:
-  kind: reversal
-  order: order_one
-  original_journal: charge_one
+top_up_one:
+  kind: top_up

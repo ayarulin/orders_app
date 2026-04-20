@@ -7,3 +7,11 @@
 #   ["Action", "Comedy", "Drama", "Horror"].each do |genre_name|
 #     MovieGenre.find_or_create_by!(name: genre_name)
 #   end
+
+Account.find_or_create_by!(kind: :platform) do |account|
+  account.balance_cents = 0
+end
+
+Account.find_or_create_by!(kind: :external) do |account|
+  account.balance_cents = 0
+end

@@ -42,7 +42,7 @@ class UsersController < ApplicationController
   end
 
   def destroy
-    @user.archive!
+    @user.archive
 
     respond_to do |format|
       format.html { redirect_to users_path, notice: "User was successfully archived.", status: :see_other }
