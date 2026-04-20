@@ -1,60 +1,165 @@
 require "test_helper"
 
 class OrderTest < ActiveSupport::TestCase
+  setup do
+    @platform_account = Account.platform
+    @external_account = Account.external
+
+    @platform_account.update!(balance_cents: 0)
+    @external_account.update!(balance_cents: 0)
+
+    @user = User.create!(name: "Order User")
+    @user_account = @user.account
+    @user_account.update!(balance_cents: 2000)
+
+    @order = Order.create!(user: @user, state: :pending, total_amount_cents: 1000)
+  end
+
   test "complete posts charge and moves state to completed" do
-    order = orders(:order_one)
-    user_account = accounts(:charlie_user)
-    platform_account = accounts(:platform)
+    assert_equal "pending", @order.state
 
-    assert_equal "pending", order.state
-
-    assert_difference("Journal.where(kind: 'charge').count", 1) do
-      assert_difference("Journal::Entry.count", 2) do
-        order.complete
+    assert_difference "Journal.where(kind: 'charge').count", +1 do
+      assert_difference "Journal::Entry.count", +2 do
+        @order.complete
       end
     end
 
-    assert_equal "completed", order.reload.state
-    assert_equal 1000, user_account.reload.balance_cents
-    assert_equal 1000, platform_account.reload.balance_cents
+    assert_equal "completed", @order.reload.state
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+
+    charge = Journal.find_by!(order_id: @order.id, kind: :charge)
+    assert_equal 2, charge.entries.count
   end
 
   test "cancel after completion posts reversal and moves state to cancelled" do
-    order = orders(:order_one)
-    user_account = accounts(:charlie_user)
-    platform_account = accounts(:platform)
+    @order.complete
+    assert_equal "completed", @order.reload.state
 
-    order.complete
-    assert_equal "completed", order.reload.state
-
-    assert_difference("Journal.where(kind: 'reversal').count", 1) do
-      assert_difference("Journal::Entry.count", 2) do
-        order.cancel
+    assert_difference "Journal.where(kind: 'reversal').count", +1 do
+      assert_difference "Journal::Entry.count", +2 do
+        @order.cancel
       end
     end
 
-    assert_equal "cancelled", order.reload.state
-    assert_equal 2000, user_account.reload.balance_cents
-    assert_equal 0, platform_account.reload.balance_cents
+    assert_equal "cancelled", @order.reload.state
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
   end
 
   test "complete fails with insufficient funds and does not post" do
-    order = orders(:order_one)
-    user_account = accounts(:charlie_user)
-    platform_account = accounts(:platform)
+    @user_account.update!(balance_cents: 500)
 
-    user_account.update!(balance_cents: 500)
-
-    assert_no_difference("Journal.where(kind: 'charge').count") do
-      assert_no_difference("Journal::Entry.count") do
+    assert_no_difference "Journal.where(kind: 'charge').count" do
+      assert_no_difference "Journal::Entry.count" do
         assert_raises(Order::InsufficientFunds) do
-          order.complete
+          @order.complete
         end
       end
     end
 
-    assert_equal "pending", order.reload.state
-    assert_equal 500, user_account.reload.balance_cents
-    assert_equal 0, platform_account.reload.balance_cents
+    assert_equal "pending", @order.reload.state
+    assert_equal 500, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
+  end
+
+  test "complete rejects invalid transitions" do
+    @order.update!(state: :cancelled)
+
+    assert_no_difference "Journal.count" do
+      assert_raises(Order::InvalidTransition) do
+        @order.complete
+      end
+    end
+
+    assert_equal "cancelled", @order.reload.state
+  end
+
+  test "complete raises AlreadyCharged when a charge already exists" do
+    Journal.post(
+      kind: :charge,
+      order: @order,
+      lines: [
+        { account_id: @user_account.id, amount_cents: -@order.total_amount_cents },
+        { account_id: @platform_account.id, amount_cents: @order.total_amount_cents }
+      ]
+    )
+
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+
+    assert_no_difference "Journal.where(kind: 'charge').count" do
+      assert_no_difference "Journal::Entry.count" do
+        assert_raises(Order::AlreadyCharged) do
+          @order.complete
+        end
+      end
+    end
+
+    assert_equal "pending", @order.reload.state
+    assert_equal 1000, @user_account.reload.balance_cents
+    assert_equal 1000, @platform_account.reload.balance_cents
+  end
+
+  test "cancel from pending moves state to cancelled without posting" do
+    assert_no_difference "Journal.count" do
+      assert_no_difference "Journal::Entry.count" do
+        @order.cancel
+      end
+    end
+
+    assert_equal "cancelled", @order.reload.state
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
+  end
+
+  test "cancel rejects invalid transitions" do
+    @order.update!(state: :cancelled)
+
+    assert_no_difference "Journal.count" do
+      assert_raises(Order::InvalidTransition) do
+        @order.cancel
+      end
+    end
+
+    assert_equal "cancelled", @order.reload.state
+  end
+
+  test "cancel on completed order without a charge raises ChargeNotFound" do
+    completed_order = Order.create!(user: @user, state: :completed, total_amount_cents: 1000)
+
+    assert_no_difference "Journal.count" do
+      assert_raises(Order::ChargeNotFound) do
+        completed_order.cancel
+      end
+    end
+
+    assert_equal "completed", completed_order.reload.state
+  end
+
+  test "cancel does not move state when reversal already exists" do
+    @order.complete
+    assert_equal "completed", @order.reload.state
+
+    charge = Journal.find_by!(order_id: @order.id, kind: :charge)
+    Journal.post(
+      kind: :reversal,
+      order: @order,
+      original_journal: charge,
+      lines: charge.entries.map { |e| { account_id: e.account_id, amount_cents: -e.amount_cents } }
+    )
+
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
+
+    assert_no_difference "Journal.where(kind: 'reversal').count" do
+      assert_raises(StandardError) do
+        @order.cancel
+      end
+    end
+
+    assert_equal "completed", @order.reload.state
+    assert_equal 2000, @user_account.reload.balance_cents
+    assert_equal 0, @platform_account.reload.balance_cents
   end
 end

@@ -1,9 +1,0 @@
-top_up_user_credit:
-  journal: top_up_one
-  account: charlie_user
-  amount_cents: 500
-
-top_up_external_debit:
-  journal: top_up_one
-  account: external
-  amount_cents: -500
