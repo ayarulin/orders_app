@@ -1,6 +1,8 @@
 # Orders App
+<img width="1559" height="987" alt="Снимок экрана 2026-04-21 в 03 00 01" src="https://github.com/user-attachments/assets/fd5d371f-bcbc-40b6-89a2-ea04cd5c08b8" />
 
-Проект сделан как демонстрация подхода а не как полностью production-ready система.
+---
+*Проект сделан как демонстрация подхода а не как полностью production-ready система.*
 
 ## Что реализовано
 
